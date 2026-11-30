@@ -513,7 +513,7 @@ internal fun ChannelDetails(row: GuideRow, modifier: Modifier = Modifier) {
                     text = now.description,
                     fontSize = 13.sp,
                     color = Cream.copy(alpha = 0.75f),
-                    maxLines = 3,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -532,7 +532,7 @@ private fun PreviewCell(channel: Channel?, playerManager: PlayerManager) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CrtFrame(
             Modifier
-                .fillMaxWidth()
+                .fillMaxWidth(0.85f)   // leaves the details above room for two lines of description
                 .aspectRatio(16f / 9f)
         ) {
             AndroidView(
