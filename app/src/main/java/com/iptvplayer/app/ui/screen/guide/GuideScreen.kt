@@ -460,34 +460,44 @@ private fun LiveBadge() {
 internal fun ChannelDetails(row: GuideRow, modifier: Modifier = Modifier) {
     val channel = row.channel
     val now = row.nowPlaying
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text = "CH ${channel.num}", style = ledStyle(30f))
-            if (channel.isFavorite) Text(text = "  ★", fontSize = 20.sp, color = Amber)
-        }
+    // Most useful first: the panel shares its height with the preview, so the tail gets clipped
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(
             text = channel.name,
             style = MaterialTheme.typography.titleLarge,
             color = Cream,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (channel.categoryName.isNotBlank()) {
-            Text(text = channel.categoryName, fontSize = 13.sp, color = Muted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text = "CH ${channel.num}", style = ledStyle(22f))
+            if (channel.isFavorite) Text(text = " ★", fontSize = 15.sp, color = Amber)
+            if (channel.categoryName.isNotBlank()) {
+                Text(
+                    text = "  ·  ${channel.categoryName}",
+                    fontSize = 13.sp,
+                    color = Muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (now != null) {
-            Spacer(Modifier.height(6.dp))
-            SectionLabel("Now playing", color = Phosphor)
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel("Now", color = Phosphor)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "${timeFormatter.format(now.start)} – ${timeFormatter.format(now.end)}",
+                    style = ledStyle(20f, Muted).copy(shadow = null),
+                )
+            }
             Text(
                 text = now.title,
                 fontSize = 18.sp,
                 color = Cream,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "${timeFormatter.format(now.start)} – ${timeFormatter.format(now.end)}",
-                style = ledStyle(22f, Muted).copy(shadow = null),
             )
             LinearProgressIndicator(
                 progress = { now.progressFraction },
@@ -503,7 +513,7 @@ internal fun ChannelDetails(row: GuideRow, modifier: Modifier = Modifier) {
                     text = now.description,
                     fontSize = 13.sp,
                     color = Cream.copy(alpha = 0.75f),
-                    maxLines = 6,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
