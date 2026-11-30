@@ -280,7 +280,7 @@ private fun GuideContent(
 }
 
 @Composable
-private fun GuideHeader(query: String?, onSelect: () -> Unit, onOpenSettings: () -> Unit) {
+internal fun GuideHeader(query: String?, onSelect: () -> Unit, onOpenSettings: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(text = "Channel Guide", style = MaterialTheme.typography.headlineLarge, color = Amber)
         Spacer(Modifier.width(28.dp))
@@ -302,7 +302,7 @@ private fun GuideHeader(query: String?, onSelect: () -> Unit, onOpenSettings: ()
 
 /** Replaces the header in select mode: count plus the bulk actions. */
 @Composable
-private fun SelectHeader(count: Int, onAction: (BulkAction) -> Unit, onDone: () -> Unit) {
+internal fun SelectHeader(count: Int, onAction: (BulkAction) -> Unit, onDone: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(text = "SELECT", style = ledStyle(40f))
         Spacer(Modifier.width(18.dp))
@@ -327,7 +327,7 @@ private fun SelectHeader(count: Int, onAction: (BulkAction) -> Unit, onDone: () 
 /** [checked] is null outside select mode. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun ChannelRow(
+internal fun ChannelRow(
     row: GuideRow,
     checked: Boolean?,
     onClick: () -> Unit,
@@ -457,7 +457,7 @@ private fun LiveBadge() {
 }
 
 @Composable
-private fun ChannelDetails(row: GuideRow, modifier: Modifier = Modifier) {
+internal fun ChannelDetails(row: GuideRow, modifier: Modifier = Modifier) {
     val channel = row.channel
     val now = row.nowPlaying
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -98,7 +98,7 @@ fun SettingsScreen(
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun RailItem(label: String, selected: Boolean, onFocused: () -> Unit, modifier: Modifier = Modifier) {
+internal fun RailItem(label: String, selected: Boolean, onFocused: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         onClick = onFocused,
         modifier = modifier
@@ -238,7 +238,7 @@ private fun CategoriesPane(state: SettingsUiState, viewModel: SettingsViewModel)
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun ListRow(onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
+internal fun ListRow(onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -257,7 +257,7 @@ private fun ListRow(onClick: () -> Unit, content: @Composable RowScope.() -> Uni
 
 /** A setting whose value cycles on OK; the value reads in amber LED type. */
 @Composable
-private fun OptionRow(label: String, value: String, onClick: () -> Unit) {
+internal fun OptionRow(label: String, value: String, onClick: () -> Unit) {
     ListRow(onClick = onClick) {
         Text(text = label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
         Text(text = value, style = ledStyle(26f))
@@ -265,7 +265,7 @@ private fun OptionRow(label: String, value: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun InfoRow(label: String, value: String) {
+internal fun InfoRow(label: String, value: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(text = label, style = MaterialTheme.typography.titleMedium, color = Muted, modifier = Modifier.width(140.dp))
         Text(text = value, style = MaterialTheme.typography.titleMedium, color = Cream, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -273,7 +273,7 @@ private fun InfoRow(label: String, value: String) {
 }
 
 @Composable
-private fun Hint(text: String) {
+internal fun Hint(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,
@@ -284,7 +284,7 @@ private fun Hint(text: String) {
 
 /** Sample caption over a dim "picture", styled like the player will draw it. */
 @Composable
-private fun CaptionPreview(prefs: PlayerPreferences) {
+internal fun CaptionPreview(prefs: PlayerPreferences) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
