@@ -181,7 +181,7 @@ private fun GuideMock(selecting: Boolean) {
             }
             Column(Modifier.width(340.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 ChannelDetails(rows[1], Modifier.weight(1f))
-                CrtFrame(Modifier.fillMaxWidth().aspectRatio(4f / 3f)) { FakePicture(Modifier.fillMaxSize()) }
+                CrtFrame(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) { FakePicture(Modifier.fillMaxSize()) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(text = "CH 105", style = ledStyle(24f))
                     Spacer(Modifier.width(10.dp))

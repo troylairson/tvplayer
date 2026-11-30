@@ -523,7 +523,7 @@ private fun PreviewCell(channel: Channel?, playerManager: PlayerManager) {
         CrtFrame(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(4f / 3f)
+                .aspectRatio(16f / 9f)
         ) {
             AndroidView(
                 factory = { context ->
