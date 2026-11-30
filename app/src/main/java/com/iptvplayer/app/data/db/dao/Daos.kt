@@ -3,6 +3,7 @@ package com.iptvplayer.app.data.db.dao
 import androidx.room.*
 import com.iptvplayer.app.data.db.entity.FavoriteEntity
 import com.iptvplayer.app.data.db.entity.HiddenCategoryEntity
+import com.iptvplayer.app.data.db.entity.HiddenChannelEntity
 import com.iptvplayer.app.data.db.entity.RecentEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -22,6 +23,13 @@ interface FavoriteDao {
 
     @Query("SELECT COUNT(*) FROM favorites WHERE streamId = :id")
     suspend fun exists(id: Int): Int
+
+    // IGNORE keeps the original addedAt for channels that were already favorites
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(entities: List<FavoriteEntity>)
+
+    @Query("DELETE FROM favorites WHERE streamId IN (:ids)")
+    suspend fun deleteAll(ids: List<Int>)
 }
 
 @Dao
@@ -52,4 +60,16 @@ interface HiddenCategoryDao {
 
     @Delete
     suspend fun delete(entity: HiddenCategoryEntity)
+}
+
+@Dao
+interface HiddenChannelDao {
+    @Query("SELECT streamId FROM hidden_channels")
+    fun getAllIds(): Flow<List<Int>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(entities: List<HiddenChannelEntity>)
+
+    @Query("DELETE FROM hidden_channels WHERE streamId IN (:ids)")
+    suspend fun deleteAll(ids: List<Int>)
 }

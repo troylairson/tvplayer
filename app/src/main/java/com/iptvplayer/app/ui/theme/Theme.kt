@@ -5,49 +5,46 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Cyan400,
-    onPrimary = Navy900,
-    primaryContainer = Navy800,
-    onPrimaryContainer = Cyan200,
-    secondary = Gold400,
-    onSecondary = Navy900,
-    background = Navy950,
-    onBackground = White,
-    surface = Navy800,
-    onSurface = White,
-    surfaceVariant = Navy700,
-    onSurfaceVariant = Gray300,
-    error = Red400,
-    onError = White,
+private val TvColors = darkColorScheme(
+    primary = Amber,
+    onPrimary = Cabinet,
+    primaryContainer = PanelHigh,
+    onPrimaryContainer = Cream,
+    secondary = Phosphor,
+    onSecondary = Cabinet,
+    background = Cabinet,
+    onBackground = Cream,
+    surface = Panel,
+    onSurface = Cream,
+    surfaceVariant = PanelHigh,
+    onSurfaceVariant = Muted,
+    error = LedRed,
+    onError = Cream,
 )
 
 // Mobile Material3 components (OutlinedTextField, progress indicators) read their own
-// theme, not the TV one — without this they fall back to light defaults (dark text on navy).
-private val MobileDarkColorScheme = androidx.compose.material3.darkColorScheme(
-    primary = Cyan400,
-    onPrimary = Navy900,
-    primaryContainer = Navy800,
-    onPrimaryContainer = Cyan200,
-    secondary = Gold400,
-    onSecondary = Navy900,
-    background = Navy950,
-    onBackground = White,
-    surface = Navy800,
-    onSurface = White,
-    surfaceVariant = Navy700,
-    onSurfaceVariant = Gray300,
-    outline = Gray300,
-    error = Red400,
-    onError = White,
+// theme, not the TV one — without this they fall back to light defaults (dark text on walnut).
+private val MobileColors = androidx.compose.material3.darkColorScheme(
+    primary = Amber,
+    onPrimary = Cabinet,
+    secondary = Phosphor,
+    background = Cabinet,
+    onBackground = Cream,
+    surface = Panel,
+    onSurface = Cream,
+    surfaceVariant = PanelHigh,
+    onSurfaceVariant = Muted,
+    outline = WoodTrim,
+    error = LedRed,
+    onError = Cream,
 )
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun IptvTheme(content: @Composable () -> Unit) {
-    androidx.compose.material3.MaterialTheme(colorScheme = MobileDarkColorScheme) {
+    androidx.compose.material3.MaterialTheme(colorScheme = MobileColors) {
         MaterialTheme(
-            colorScheme = DarkColorScheme,
+            colorScheme = TvColors,
             typography = IptvTypography,
             content = content,
         )

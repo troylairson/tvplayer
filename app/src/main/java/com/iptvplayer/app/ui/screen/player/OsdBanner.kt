@@ -1,32 +1,34 @@
 package com.iptvplayer.app.ui.screen.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.tv.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import com.iptvplayer.app.domain.model.Channel
 import com.iptvplayer.app.domain.model.EpgEvent
-import com.iptvplayer.app.ui.theme.Cyan400
-import com.iptvplayer.app.ui.theme.Navy800
+import com.iptvplayer.app.ui.components.LedClock
+import com.iptvplayer.app.ui.components.SectionLabel
+import com.iptvplayer.app.ui.theme.*
 
 @Composable
 fun OsdBanner(
     channel: Channel,
     epgNow: EpgEvent?,
     epgUpcoming: List<EpgEvent>,
+    isFavorite: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -34,60 +36,64 @@ fun OsdBanner(
             .fillMaxWidth()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Black.copy(alpha = 0.92f),
-                        Color.Black.copy(alpha = 0.0f),
-                    )
+                    colors = listOf(Cabinet.copy(alpha = 0.95f), Cabinet.copy(alpha = 0.0f))
                 )
             )
-            .padding(horizontal = 48.dp, vertical = 20.dp),
+            .padding(start = 48.dp, end = 48.dp, top = 24.dp, bottom = 36.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
 
-            // Top row: logo + number + name + flag
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                // Channel logo
+                // Cable-box LED display
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Bezel)
+                        .border(1.dp, WoodTrim, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 14.dp),
+                ) {
+                    Text(text = "${channel.num}".padStart(3, ' '), style = ledStyle(54f))
+                }
+
                 if (channel.logoUrl.isNotBlank()) {
                     AsyncImage(
                         model = channel.logoUrl,
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
-                            .size(64.dp, 40.dp)
+                            .size(72.dp, 44.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .background(Navy800),
+                            .background(Panel),
                     )
                 }
 
-                // Channel number
-                Text(
-                    text = "${channel.num}",
-                    fontSize = 42.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Cyan400,
-                )
-
-                // Channel name
-                Text(
-                    text = channel.name,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-
-                // Country flag (2-char code)
-                if (channel.countryCode.isNotBlank()) {
-                    Text(
-                        text = channel.countryCode.uppercase().countryFlag(),
-                        fontSize = 28.sp,
-                    )
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = channel.name,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontSize = 26.sp,
+                            color = Cream,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (isFavorite) {
+                            Text(text = "  ★", fontSize = 22.sp, color = Amber)
+                        }
+                        if (channel.countryCode.isNotBlank()) {
+                            Text(text = "  " + channel.countryCode.uppercase().countryFlag(), fontSize = 22.sp)
+                        }
+                    }
+                    if (channel.categoryName.isNotBlank()) {
+                        Text(text = channel.categoryName, style = MaterialTheme.typography.bodyMedium, color = Muted, maxLines = 1)
+                    }
                 }
+
+                LedClock(size = 34f)
             }
 
             // Now playing row
@@ -96,26 +102,16 @@ fun OsdBanner(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(
-                        text = "NOW",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Cyan400,
-                        letterSpacing = 1.sp,
-                    )
+                    Text(text = "NOW", style = ledStyle(22f, Phosphor))
                     Text(
                         text = epgNow.title,
-                        fontSize = 18.sp,
-                        color = Color.White,
+                        fontSize = 19.sp,
+                        color = Cream,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    Text(
-                        text = "${epgNow.minutesRemaining}m left",
-                        fontSize = 14.sp,
-                        color = Color.White.copy(alpha = 0.7f),
-                    )
+                    Text(text = "${epgNow.minutesRemaining}m left", style = ledStyle(22f, Muted).copy(shadow = null))
                 }
 
                 LinearProgressIndicator(
@@ -124,15 +120,11 @@ fun OsdBanner(
                         .fillMaxWidth()
                         .height(3.dp)
                         .clip(RoundedCornerShape(2.dp)),
-                    color = Cyan400,
-                    trackColor = Color.White.copy(alpha = 0.2f),
+                    color = Phosphor,
+                    trackColor = Cream.copy(alpha = 0.15f),
                 )
             } else {
-                Text(
-                    text = "No program info available",
-                    fontSize = 14.sp,
-                    color = Color.White.copy(alpha = 0.5f),
-                )
+                Text(text = "No program info", style = MaterialTheme.typography.bodyMedium, color = Muted)
             }
 
             // 3-hour EPG timeline
@@ -141,6 +133,8 @@ fun OsdBanner(
                 upcomingEvents = epgUpcoming,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            SectionLabel("Hold OK for options", color = Muted.copy(alpha = 0.7f))
         }
     }
 }

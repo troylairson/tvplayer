@@ -2,13 +2,22 @@ package com.iptvplayer.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val Navy950 = Color(0xFF0A0A1A)
-val Navy900 = Color(0xFF0D0D2B)
-val Navy800 = Color(0xFF12122E)
-val Navy700 = Color(0xFF1A1A3E)
-val Cyan400 = Color(0xFF22D3EE)
-val Cyan200 = Color(0xFFA5F3FC)
-val Gold400 = Color(0xFFFBBF24)
-val Red400  = Color(0xFFF87171)
-val Gray300 = Color(0xFFD1D5DB)
-val White   = Color(0xFFFFFFFF)
+// Retro TV: a walnut cabinet, a glowing CRT, and a cable box's amber LED numerals.
+// Matches the app icon (wood cabinet #B7793F, cyan screen).
+
+val Cabinet      = Color(0xFF16100C)   // screen background: dark walnut
+val Panel        = Color(0xFF221811)   // raised surfaces
+val PanelHigh    = Color(0xFF34261B)   // focused row / selected item
+val WoodTrim     = Color(0xFF6E4B2E)   // borders, dividers
+val Wood         = Color(0xFFB7793F)   // the logo's cabinet; secondary accent
+val Bezel        = Color(0xFF0B0907)   // around the CRT preview
+
+val Phosphor     = Color(0xFF5BE3EE)   // CRT cyan: focus rings, progress, "now"
+val PhosphorDim  = Color(0xFF2B7279)
+
+val Amber        = Color(0xFFFFB238)   // LED channel numbers, clock, favorites
+val AmberDim     = Color(0xFF8A5E1E)
+
+val Cream        = Color(0xFFF1E6D2)   // primary text
+val Muted        = Color(0xFFA8957C)   // secondary text
+val LedRed       = Color(0xFFFF5948)   // live marker, errors

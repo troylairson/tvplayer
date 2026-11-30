@@ -15,6 +15,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.iptvplayer.app.domain.model.EpgEvent
+import com.iptvplayer.app.ui.theme.Cream
+import com.iptvplayer.app.ui.theme.Phosphor
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -64,7 +66,7 @@ fun EpgTimeline(
             val isCurrent = event == currentEvent
 
             drawRoundRect(
-                color = if (isCurrent) Color(0xFF22D3EE) else Color.White.copy(alpha = 0.35f),
+                color = if (isCurrent) Phosphor else Cream.copy(alpha = 0.3f),
                 topLeft = Offset(x + 1f, (size.height - barH) / 2f),
                 size = Size((w - 2f).coerceAtLeast(0f), barH),
                 cornerRadius = CornerRadius(4f),
@@ -120,4 +122,3 @@ fun EpgTimeline(
 
 private fun Instant.coerceAtLeast(min: Instant) = if (this < min) min else this
 private fun Instant.coerceAtMost(max: Instant) = if (this > max) max else this
-private operator fun Instant.compareTo(other: Instant) = this.compareTo(other)

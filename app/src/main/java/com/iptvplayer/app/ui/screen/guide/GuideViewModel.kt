@@ -2,6 +2,8 @@ package com.iptvplayer.app.ui.screen.guide
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.iptvplayer.app.data.datastore.PlayerPreferencesStore
+import com.iptvplayer.app.data.datastore.StartScreen
 import com.iptvplayer.app.data.repository.ChannelRepository
 import com.iptvplayer.app.data.repository.EpgRepository
 import com.iptvplayer.app.domain.model.Channel
@@ -11,6 +13,8 @@ import com.iptvplayer.app.player.PlayerManager
 import com.iptvplayer.app.util.minuteTicker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -56,12 +60,29 @@ data class GuideUiState(
 
 private data class Filter(val tab: GuideTab, val query: String?, val now: Instant)
 
+enum class BulkAction { FAVORITE, UNFAVORITE, HIDE }
+
 @HiltViewModel
 class GuideViewModel @Inject constructor(
     private val channelRepository: ChannelRepository,
     private val epgRepository: EpgRepository,
+    private val preferencesStore: PlayerPreferencesStore,
     val playerManager: PlayerManager,
 ) : ViewModel() {
+
+    /** Select mode: null when off, else the checked channel ids (kept across tabs and search). */
+    private val _selection = MutableStateFlow<Set<Int>?>(null)
+    val selection: StateFlow<Set<Int>?> = _selection
+
+    /** Brief confirmation, e.g. "Added 3 to favorites". */
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message
+    private var messageJob: Job? = null
+
+    /** "When the app opens: Last channel watched" — the channel to jump to, once per launch. */
+    private val _autoStartChannel = MutableStateFlow<Int?>(null)
+    val autoStartChannel: StateFlow<Int?> = _autoStartChannel
+    private var autoStartChecked = false
 
     private val loadState = MutableStateFlow<LoadState>(LoadState.Loading)
     private val tab = MutableStateFlow(GuideTab.ALL)
@@ -110,6 +131,12 @@ class GuideViewModel @Inject constructor(
             channelRepository.fetchChannels()
                 .onSuccess {
                     loadState.value = LoadState.Ready
+                    if (!autoStartChecked) {
+                        autoStartChecked = true
+                        if (preferencesStore.preferences.first().startScreen == StartScreen.LAST_CHANNEL) {
+                            lastWatchedChannel()?.let { _autoStartChannel.value = it.id; return@onSuccess }
+                        }
+                    }
                     startPreviewIfIdle()
                 }
                 .onFailure { t -> loadState.value = LoadState.Error(t.message ?: "Unknown error") }
@@ -124,10 +151,18 @@ class GuideViewModel @Inject constructor(
     // Returning from the Player the stream is already running; on a cold start, resume the last-watched channel
     private suspend fun startPreviewIfIdle() {
         if (playerManager.hasMedia) return
-        val lastId = channelRepository.recentIds.first().firstOrNull() ?: return
-        val channel = channelRepository.channels.first().firstOrNull { it.id == lastId } ?: return
+        val channel = lastWatchedChannel() ?: return
         playerManager.setMuted(true)
         playerManager.play(channel.streamUrl)
+    }
+
+    private suspend fun lastWatchedChannel(): Channel? {
+        val lastId = channelRepository.recentIds.first().firstOrNull() ?: return null
+        return channelRepository.channels.first().firstOrNull { it.id == lastId }
+    }
+
+    fun consumeAutoStart() {
+        _autoStartChannel.value = null
     }
 
     fun selectTab(newTab: GuideTab) {
@@ -148,6 +183,48 @@ class GuideViewModel @Inject constructor(
 
     fun toggleFavorite(streamId: Int) {
         viewModelScope.launch { channelRepository.toggleFavorite(streamId) }
+    }
+
+    fun startSelecting() {
+        _selection.value = emptySet()
+    }
+
+    fun cancelSelecting() {
+        _selection.value = null
+    }
+
+    fun toggleSelected(streamId: Int) {
+        _selection.update { current -> current?.let { if (streamId in it) it - streamId else it + streamId } }
+    }
+
+    fun applyToSelection(action: BulkAction) {
+        val ids = _selection.value.orEmpty()
+        _selection.value = null
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            when (action) {
+                BulkAction.FAVORITE   -> channelRepository.setFavorite(ids, favorite = true)
+                BulkAction.UNFAVORITE -> channelRepository.setFavorite(ids, favorite = false)
+                BulkAction.HIDE       -> channelRepository.setHidden(ids, hidden = true)
+            }
+        }
+        val count = if (ids.size == 1) "1 channel" else "${ids.size} channels"
+        showMessage(
+            when (action) {
+                BulkAction.FAVORITE   -> "Added $count to favorites"
+                BulkAction.UNFAVORITE -> "Removed $count from favorites"
+                BulkAction.HIDE       -> "Hid $count · unhide in Settings"
+            }
+        )
+    }
+
+    private fun showMessage(text: String) {
+        _message.value = text
+        messageJob?.cancel()
+        messageJob = viewModelScope.launch {
+            delay(3_000)
+            _message.value = null
+        }
     }
 
     /** Rows request EPG as they come on screen; the repository de-dupes and caches. */

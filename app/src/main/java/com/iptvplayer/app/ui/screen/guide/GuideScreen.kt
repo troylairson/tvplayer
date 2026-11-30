@@ -7,12 +7,19 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.*
@@ -22,11 +29,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,24 +40,22 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.ui.PlayerView
-import androidx.tv.material3.Button
-import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
-import androidx.tv.material3.Tab
-import androidx.tv.material3.TabRow
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import com.iptvplayer.app.domain.model.Channel
 import com.iptvplayer.app.player.PlayerManager
-import com.iptvplayer.app.ui.theme.Cyan400
-import com.iptvplayer.app.ui.theme.Gold400
-import com.iptvplayer.app.ui.theme.Gray300
-import com.iptvplayer.app.ui.theme.Navy700
-import com.iptvplayer.app.ui.theme.Navy800
-import com.iptvplayer.app.ui.theme.Navy950
-import com.iptvplayer.app.ui.theme.Red400
+import com.iptvplayer.app.ui.components.CrtFrame
+import com.iptvplayer.app.ui.components.EmptyMessage
+import com.iptvplayer.app.ui.components.LedClock
+import com.iptvplayer.app.ui.components.LedMessage
+import com.iptvplayer.app.ui.components.RetroButton
+import com.iptvplayer.app.ui.components.RetroRowDefaults
+import com.iptvplayer.app.ui.components.RetroTabs
+import com.iptvplayer.app.ui.components.SectionLabel
+import com.iptvplayer.app.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -71,25 +74,46 @@ fun GuideScreen(
     viewModel: GuideViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val selection by viewModel.selection.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    val autoStart by viewModel.autoStartChannel.collectAsStateWithLifecycle()
 
     // Runs on every entry, including Back from the Player: the preview cell is muted
     LaunchedEffect(Unit) { viewModel.onShown() }
 
-    BackHandler(enabled = state.query != null) { viewModel.clearQuery() }
+    // Settings → "When the app opens: Last channel watched"
+    LaunchedEffect(autoStart) {
+        autoStart?.let { id ->
+            viewModel.consumeAutoStart()
+            onChannelSelected(id)
+        }
+    }
+
+    // Back steps out of select mode first, then search
+    BackHandler(enabled = selection != null) { viewModel.cancelSelecting() }
+    BackHandler(enabled = selection == null && state.query != null) { viewModel.clearQuery() }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Navy950)
+            .background(Cabinet)
             .onPreviewKeyEvent { event ->
                 handleGuideKey(event, searching = state.query != null, viewModel, onOpenSettings)
             },
         contentAlignment = Alignment.Center,
     ) {
         when (val load = state.loadState) {
-            is LoadState.Loading -> CircularProgressIndicator(color = Color.White)
+            is LoadState.Loading -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(color = Phosphor)
+                Spacer(Modifier.height(16.dp))
+                Text(text = "TUNING IN CHANNELS…", style = ledStyle(26f, Phosphor))
+            }
             is LoadState.Error   -> LoadError(load.message, onRetry = viewModel::load, onOpenSettings)
-            is LoadState.Ready   -> GuideContent(state, viewModel, onChannelSelected, onOpenSettings)
+            is LoadState.Ready   -> GuideContent(state, selection, viewModel, onChannelSelected, onOpenSettings)
+        }
+
+        message?.let {
+            LedMessage(text = it, modifier = Modifier.align(Alignment.BottomStart).padding(start = 48.dp, bottom = 24.dp))
         }
     }
 }
@@ -118,10 +142,10 @@ private fun handleGuideKey(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun GuideContent(
     state: GuideUiState,
+    selection: Set<Int>?,
     viewModel: GuideViewModel,
     onChannelSelected: (Int) -> Unit,
     onOpenSettings: () -> Unit,
@@ -151,6 +175,11 @@ private fun GuideContent(
         if (state.query != null) focusTarget = FocusTarget(0)
     }
 
+    // Entering select mode from the header: drop focus back into the list
+    LaunchedEffect(selection != null) {
+        if (selection != null && rows.isNotEmpty()) focusTarget = FocusTarget(listState.firstVisibleItemIndex)
+    }
+
     LaunchedEffect(focusTarget) {
         val target = focusTarget ?: return@LaunchedEffect
         target.awaitRemovalOf?.let { id ->
@@ -176,32 +205,27 @@ private fun GuideContent(
             .fillMaxSize()
             .padding(horizontal = 48.dp, vertical = 24.dp),
     ) {
-        GuideHeader(query = state.query, onOpenSettings = onOpenSettings)
+        if (selection != null) {
+            SelectHeader(count = selection.size, onAction = viewModel::applyToSelection, onDone = viewModel::cancelSelecting)
+        } else {
+            GuideHeader(query = state.query, onSelect = viewModel::startSelecting, onOpenSettings = onOpenSettings)
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        RetroTabs(
+            tabs = GuideTab.entries,
+            selected = state.tab,
+            label = { it.label },
+            onSelect = viewModel::selectTab,
+            tabModifier = { tab -> if (tab == state.tab) Modifier.focusRequester(tabFocus) else Modifier },
+        )
 
         Spacer(Modifier.height(12.dp))
 
-        TabRow(selectedTabIndex = state.tab.ordinal) {
-            GuideTab.entries.forEach { tab ->
-                val selected = tab == state.tab
-                Tab(
-                    selected = selected,
-                    onFocus = { viewModel.selectTab(tab) },
-                    modifier = if (selected) Modifier.focusRequester(tabFocus) else Modifier,
-                ) {
-                    Text(
-                        text = tab.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-
         Row(
             modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            horizontalArrangement = Arrangement.spacedBy(28.dp),
         ) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 if (rows.isEmpty()) {
@@ -214,18 +238,24 @@ private fun GuideContent(
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         itemsIndexed(rows, key = { _, row -> row.channel.id }) { index, row ->
+                            val id = row.channel.id
                             ChannelRow(
                                 row = row,
-                                onClick = { onChannelSelected(row.channel.id) },
-                                onLongClick = {
-                                    viewModel.toggleFavorite(row.channel.id)
-                                    // Un-favoriting removes the row from this tab — keep focus in place
-                                    if (state.tab == GuideTab.FAVORITES) {
-                                        focusTarget = FocusTarget(index, awaitRemovalOf = row.channel.id)
+                                checked = selection?.let { id in it },
+                                onClick = {
+                                    if (selection != null) viewModel.toggleSelected(id) else onChannelSelected(id)
+                                },
+                                onLongClick = if (selection != null) null else {
+                                    {
+                                        viewModel.toggleFavorite(id)
+                                        // Un-favoriting removes the row from this tab — keep focus in place
+                                        if (state.tab == GuideTab.FAVORITES) {
+                                            focusTarget = FocusTarget(index, awaitRemovalOf = id)
+                                        }
                                     }
                                 },
-                                onFocused = { focusedId = row.channel.id },
-                                onVisible = { viewModel.requestEpg(row.channel.id) },
+                                onFocused = { focusedId = id },
+                                onVisible = { viewModel.requestEpg(id) },
                                 modifier = if (index == rowFocusIndex) Modifier.focusRequester(rowFocus) else Modifier,
                             )
                         }
@@ -234,7 +264,7 @@ private fun GuideContent(
             }
 
             Column(
-                modifier = Modifier.width(320.dp).fillMaxHeight(),
+                modifier = Modifier.width(340.dp).fillMaxHeight(),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 val focusedRow = rows.firstOrNull { it.channel.id == focusedId }
@@ -249,42 +279,59 @@ private fun GuideContent(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun GuideHeader(query: String?, onOpenSettings: () -> Unit) {
+private fun GuideHeader(query: String?, onSelect: () -> Unit, onOpenSettings: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = "Guide",
-            style = MaterialTheme.typography.headlineLarge,
-            color = Color.White,
-        )
-        Spacer(Modifier.width(32.dp))
+        Text(text = "Channel Guide", style = MaterialTheme.typography.headlineLarge, color = Amber)
+        Spacer(Modifier.width(28.dp))
         if (query != null) {
-            Text(
-                text = "Search: $query▌",
-                fontSize = 20.sp,
-                color = Cyan400,
-            )
-            Spacer(Modifier.width(16.dp))
-            Text(text = "Back to clear", fontSize = 12.sp, color = Gray300)
+            Text(text = "SEARCH: ${query}_", style = ledStyle(28f, Phosphor))
+            Spacer(Modifier.width(14.dp))
+            SectionLabel("Back to clear")
         } else {
-            Text(
-                text = "Type to search  ·  Hold OK to favorite  ·  Menu for settings",
-                fontSize = 13.sp,
-                color = Gray300,
-            )
+            SectionLabel("Type to search · Hold OK to favorite")
         }
         Spacer(Modifier.weight(1f))
-        Button(onClick = onOpenSettings) { Text("Settings") }
+        RetroButton(text = "Select", icon = Icons.Outlined.Checklist, onClick = onSelect)
+        Spacer(Modifier.width(10.dp))
+        RetroButton(text = "Settings", icon = Icons.Outlined.Settings, onClick = onOpenSettings)
+        Spacer(Modifier.width(24.dp))
+        LedClock()
     }
 }
 
+/** Replaces the header in select mode: count plus the bulk actions. */
+@Composable
+private fun SelectHeader(count: Int, onAction: (BulkAction) -> Unit, onDone: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(text = "SELECT", style = ledStyle(40f))
+        Spacer(Modifier.width(18.dp))
+        Text(
+            text = if (count == 0) "OK to check channels" else "$count chosen",
+            style = ledStyle(28f, Phosphor),
+        )
+        Spacer(Modifier.weight(1f))
+        RetroButton(text = "Add to favorites", icon = Icons.Outlined.Star, enabled = count > 0,
+            onClick = { onAction(BulkAction.FAVORITE) })
+        Spacer(Modifier.width(10.dp))
+        RetroButton(text = "Remove favorites", icon = Icons.Outlined.StarBorder, enabled = count > 0,
+            onClick = { onAction(BulkAction.UNFAVORITE) })
+        Spacer(Modifier.width(10.dp))
+        RetroButton(text = "Hide", icon = Icons.Outlined.VisibilityOff, enabled = count > 0,
+            onClick = { onAction(BulkAction.HIDE) })
+        Spacer(Modifier.width(10.dp))
+        RetroButton(text = "Done", onClick = onDone)
+    }
+}
+
+/** [checked] is null outside select mode. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun ChannelRow(
     row: GuideRow,
+    checked: Boolean?,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
     onFocused: () -> Unit,
     onVisible: () -> Unit,
     modifier: Modifier = Modifier,
@@ -302,61 +349,67 @@ private fun ChannelRow(
         onLongClick = onLongClick,
         modifier = modifier
             .fillMaxWidth()
-            .height(64.dp)
+            .height(66.dp)
             .onFocusChanged { if (it.isFocused) onFocused() },
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(8.dp)),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.Transparent,
-            contentColor = Color.White,
-            focusedContainerColor = Navy700,
-            focusedContentColor = Color.White,
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+        shape = RetroRowDefaults.shape(),
+        colors = RetroRowDefaults.colors(selected = checked == true),
+        border = RetroRowDefaults.border(),
+        glow = RetroRowDefaults.glow(),
+        scale = RetroRowDefaults.scale(),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            checked?.let { CheckBox(it) }
             Text(
                 text = "${channel.num}",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = Cyan400,
+                style = ledStyle(32f),
                 textAlign = TextAlign.End,
-                modifier = Modifier.width(56.dp),
+                modifier = Modifier.width(64.dp),
             )
-            ChannelLogo(channel, Modifier.size(64.dp, 36.dp))
+            ChannelLogo(channel, Modifier.size(68.dp, 40.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     text = channel.name,
+                    style = MaterialTheme.typography.titleMedium,
                     fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = row.nowPlaying?.title ?: channel.categoryName,
                     fontSize = 14.sp,
-                    color = Color.White.copy(alpha = 0.6f),
+                    color = Muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             if (row.isLiveGame) LiveBadge()
             row.nowPlaying?.let {
-                Text(
-                    text = "${it.minutesRemaining}m left",
-                    fontSize = 12.sp,
-                    color = Color.White.copy(alpha = 0.6f),
-                )
+                Text(text = "${it.minutesRemaining}m", style = ledStyle(22f, Muted).copy(shadow = null))
             }
             if (channel.isFavorite) {
-                Text(text = "★", fontSize = 20.sp, color = Gold400)
+                Text(text = "★", fontSize = 20.sp, color = Amber)
             }
         }
+    }
+}
+
+@Composable
+private fun CheckBox(checked: Boolean) {
+    Box(
+        modifier = Modifier
+            .size(24.dp)
+            .clip(RoundedCornerShape(5.dp))
+            .background(if (checked) Amber else Bezel)
+            .border(1.5.dp, if (checked) Amber else WoodTrim, RoundedCornerShape(5.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (checked) Text(text = "✓", fontSize = 16.sp, color = Cabinet)
     }
 }
 
@@ -365,7 +418,7 @@ private fun ChannelLogo(channel: Channel, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(4.dp))
-            .background(Navy800),
+            .background(Panel),
         contentAlignment = Alignment.Center,
     ) {
         if (channel.logoUrl.isNotBlank()) {
@@ -379,7 +432,7 @@ private fun ChannelLogo(channel: Channel, modifier: Modifier = Modifier) {
     }
 }
 
-/** Pulsing red dot for a live game on a sports channel. */
+/** Pulsing red "on air" lamp for a live game on a sports channel. */
 @Composable
 private fun LiveBadge() {
     val transition = rememberInfiniteTransition(label = "live")
@@ -397,9 +450,9 @@ private fun LiveBadge() {
             Modifier
                 .size(10.dp)
                 .graphicsLayer { alpha = pulse }
-                .background(Red400, CircleShape)
+                .background(LedRed, CircleShape)
         )
-        Text(text = "LIVE", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Red400)
+        Text(text = "LIVE", style = ledStyle(22f, LedRed))
     }
 }
 
@@ -408,30 +461,33 @@ private fun ChannelDetails(row: GuideRow, modifier: Modifier = Modifier) {
     val channel = row.channel
     val now = row.nowPlaying
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text = "CH ${channel.num}", style = ledStyle(30f))
+            if (channel.isFavorite) Text(text = "  ★", fontSize = 20.sp, color = Amber)
+        }
         Text(
             text = channel.name,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White,
+            style = MaterialTheme.typography.titleLarge,
+            color = Cream,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         if (channel.categoryName.isNotBlank()) {
-            Text(text = channel.categoryName, fontSize = 13.sp, color = Gray300)
+            Text(text = channel.categoryName, fontSize = 13.sp, color = Muted)
         }
         if (now != null) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
+            SectionLabel("Now playing", color = Phosphor)
             Text(
                 text = now.title,
                 fontSize = 18.sp,
-                color = Color.White,
+                color = Cream,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = "${timeFormatter.format(now.start)} – ${timeFormatter.format(now.end)}",
-                fontSize = 13.sp,
-                color = Gray300,
+                style = ledStyle(22f, Muted).copy(shadow = null),
             )
             LinearProgressIndicator(
                 progress = { now.progressFraction },
@@ -439,37 +495,35 @@ private fun ChannelDetails(row: GuideRow, modifier: Modifier = Modifier) {
                     .fillMaxWidth()
                     .height(3.dp)
                     .clip(RoundedCornerShape(2.dp)),
-                color = Cyan400,
-                trackColor = Color.White.copy(alpha = 0.2f),
+                color = Phosphor,
+                trackColor = Cream.copy(alpha = 0.15f),
             )
             if (now.description.isNotBlank()) {
                 Text(
                     text = now.description,
                     fontSize = 13.sp,
-                    color = Color.White.copy(alpha = 0.75f),
+                    color = Cream.copy(alpha = 0.75f),
                     maxLines = 6,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         } else {
-            Text(text = "No program info", fontSize = 13.sp, color = Gray300)
+            Text(text = "No program info", fontSize = 13.sp, color = Muted)
         }
     }
 }
 
 /**
- * The singleton player on a small surface — the same decoder and buffer as full screen,
+ * The singleton player on a small CRT — the same decoder and buffer as full screen,
  * so opening the guide costs no extra hardware decode session and selecting it doesn't re-tune.
  */
 @Composable
 private fun PreviewCell(channel: Channel?, playerManager: PlayerManager) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(
-            modifier = Modifier
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        CrtFrame(
+            Modifier
                 .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color.Black),
+                .aspectRatio(4f / 3f)
         ) {
             AndroidView(
                 factory = { context ->
@@ -482,13 +536,17 @@ private fun PreviewCell(channel: Channel?, playerManager: PlayerManager) {
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        Text(
-            text = channel?.let { "${it.num}  ${it.name}" } ?: "Nothing playing",
-            fontSize = 13.sp,
-            color = Gray300,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text = channel?.let { "CH ${it.num}" } ?: "OFF AIR", style = ledStyle(24f))
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = channel?.name ?: "",
+                fontSize = 14.sp,
+                color = Muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -496,35 +554,30 @@ private fun PreviewCell(channel: Channel?, playerManager: PlayerManager) {
 private fun EmptyList(tab: GuideTab, query: String?, modifier: Modifier = Modifier) {
     val message = when {
         !query.isNullOrEmpty()      -> "No channels match \"$query\""
-        tab == GuideTab.FAVORITES   -> "No favorites yet — hold OK on a channel to add one"
+        tab == GuideTab.FAVORITES   -> "No favorites yet — hold OK on a channel, or use Select"
         tab == GuideTab.RECENT      -> "Channels you watch will appear here"
         else                        -> "No channels"
     }
-    Text(text = message, fontSize = 16.sp, color = Gray300, modifier = modifier)
+    EmptyMessage(message, modifier)
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun LoadError(message: String, onRetry: () -> Unit, onOpenSettings: () -> Unit) {
     val retryFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { retryFocus.requestFocus() } }
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = "Failed to load channels",
-            color = Red400,
-            style = MaterialTheme.typography.headlineMedium,
-        )
+        Text(text = "NO SIGNAL", style = ledStyle(56f, LedRed))
         Text(
             text = message,
-            color = Gray300,
+            color = Muted,
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(top = 8.dp),
         )
         Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Button(onClick = onRetry, modifier = Modifier.focusRequester(retryFocus)) { Text("Retry") }
-            Button(onClick = onOpenSettings) { Text("Settings") }
+            RetroButton(text = "Retry", onClick = onRetry, modifier = Modifier.focusRequester(retryFocus))
+            RetroButton(text = "Settings", onClick = onOpenSettings)
         }
     }
 }

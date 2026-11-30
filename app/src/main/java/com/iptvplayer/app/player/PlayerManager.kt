@@ -13,10 +13,18 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import com.iptvplayer.app.data.datastore.PlayerPreferencesStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -32,7 +40,10 @@ sealed class PlayerState {
 class PlayerManager @Inject constructor(
     @ApplicationContext private val context: Context,
     okHttpClient: OkHttpClient,
+    preferences: PlayerPreferencesStore,
 ) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
     private val _state = MutableStateFlow<PlayerState>(PlayerState.Idle)
     val state: StateFlow<PlayerState> = _state
 
@@ -94,6 +105,8 @@ class PlayerManager @Inject constructor(
                 setParameters(
                     buildUponParameters()
                         .setSelectUndeterminedTextLanguage(true)
+                        // Off until the saved caption preference loads (see init)
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                 )
             }
         )
@@ -102,6 +115,13 @@ class PlayerManager @Inject constructor(
             exo.setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
             exo.addListener(listener)
         }
+
+    init {
+        // Captions follow the saved preference (toggled from the player's hold-OK menu)
+        scope.launch {
+            preferences.preferences.map { it.captionsOn }.distinctUntilChanged().collect { applyCaptions(it) }
+        }
+    }
 
     val hasMedia: Boolean get() = player.currentMediaItem != null
 
@@ -118,6 +138,19 @@ class PlayerManager @Inject constructor(
         player.setMediaItem(MediaItem.fromUri(streamUrl))
         player.prepare()
         player.playWhenReady = true
+    }
+
+    /**
+     * Live IPTV carries closed captions as CEA-608 inside the video stream, usually without
+     * declaring them; Media3 exposes such a track for HLS and MPEG-TS by default. Selecting it
+     * needs a language match, so prefer the device language and accept untagged tracks.
+     */
+    private fun applyCaptions(on: Boolean) {
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !on)
+            .setPreferredTextLanguage(if (on) Locale.getDefault().language else null)
+            .setSelectUndeterminedTextLanguage(true)
+            .build()
     }
 
     /** The guide preview plays the same stream muted. */

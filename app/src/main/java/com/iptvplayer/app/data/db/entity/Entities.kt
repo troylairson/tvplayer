@@ -19,3 +19,8 @@ data class RecentEntity(
 data class HiddenCategoryEntity(
     @PrimaryKey val categoryId: String,
 )
+
+@Entity(tableName = "hidden_channels")
+data class HiddenChannelEntity(
+    @PrimaryKey val streamId: Int,
+)

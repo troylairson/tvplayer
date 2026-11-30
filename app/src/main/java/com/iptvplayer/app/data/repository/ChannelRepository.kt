@@ -2,17 +2,20 @@ package com.iptvplayer.app.data.repository
 
 import com.iptvplayer.app.data.api.XtreamApi
 import com.iptvplayer.app.data.datastore.CredentialsStore
+import com.iptvplayer.app.data.datastore.PlayerPreferencesStore
 import com.iptvplayer.app.data.datastore.XtreamCredentials
 import com.iptvplayer.app.data.db.dao.FavoriteDao
 import com.iptvplayer.app.data.db.dao.HiddenCategoryDao
+import com.iptvplayer.app.data.db.dao.HiddenChannelDao
 import com.iptvplayer.app.data.db.dao.RecentDao
 import com.iptvplayer.app.data.db.entity.FavoriteEntity
+import com.iptvplayer.app.data.db.entity.HiddenCategoryEntity
+import com.iptvplayer.app.data.db.entity.HiddenChannelEntity
 import com.iptvplayer.app.data.db.entity.RecentEntity
 import com.iptvplayer.app.domain.model.Category
 import com.iptvplayer.app.domain.model.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -26,22 +29,40 @@ class ChannelRepository @Inject constructor(
     private val favoriteDao: FavoriteDao,
     private val recentDao: RecentDao,
     private val hiddenCategoryDao: HiddenCategoryDao,
+    private val hiddenChannelDao: HiddenChannelDao,
+    playerPreferences: PlayerPreferencesStore,
 ) {
     // Every stream from the provider, unfiltered; visibility and favorite flags are applied in [channels]
     private val allChannels = MutableStateFlow<List<Channel>>(emptyList())
 
     private val _categories = MutableStateFlow<List<Category>>(emptyList())
-    val categories: StateFlow<List<Category>> = _categories
 
     val favoriteIds: Flow<Set<Int>> = favoriteDao.getAllIds().map { it.toSet() }
     /** Most recent first, max 50. */
     val recentIds: Flow<List<Int>>  = recentDao.getAllIds()
     val hiddenCategoryIds: Flow<Set<String>> = hiddenCategoryDao.getAllIds().map { it.toSet() }
+    val hiddenChannelIds: Flow<Set<Int>> = hiddenChannelDao.getAllIds().map { it.toSet() }
+    private val streamExtension: Flow<String> = playerPreferences.preferences.map { it.streamFormat.extension }
 
-    /** Channels outside hidden categories, with favorite flags applied. Updates live with Room. */
-    val channels: Flow<List<Channel>> = combine(allChannels, favoriteIds, hiddenCategoryIds) { all, favs, hidden ->
-        all.filter { it.categoryId !in hidden }
-            .map { if (it.id in favs) it.copy(isFavorite = true) else it }
+    /**
+     * What the guide and channel surfing show: hidden channels and categories removed, favorite
+     * flags applied, stream URLs in the chosen format. Updates live with Room and preferences.
+     */
+    val channels: Flow<List<Channel>> =
+        combine(allChannels, favoriteIds, hiddenCategoryIds, hiddenChannelIds, streamExtension) {
+                all, favs, hiddenCategories, hiddenChannels, extension ->
+            all.filter { it.categoryId !in hiddenCategories && it.id !in hiddenChannels }
+                .map { it.copy(isFavorite = it.id in favs, streamUrl = it.streamUrl.withExtension(extension)) }
+        }
+
+    /** For Settings → Hidden channels, in channel-number order. */
+    val hiddenChannels: Flow<List<Channel>> = combine(allChannels, hiddenChannelIds) { all, hidden ->
+        all.filter { it.id in hidden }.sortedBy { it.num }
+    }
+
+    /** For Settings → Categories: every category with its hidden flag. */
+    val categories: Flow<List<Category>> = combine(_categories, hiddenCategoryIds) { categories, hidden ->
+        categories.map { it.copy(isHidden = it.id in hidden) }
     }
 
     suspend fun authenticate(serverUrl: String, username: String, password: String): Result<Unit> {
@@ -70,7 +91,8 @@ class ChannelRepository @Inject constructor(
                     categoryName = catMap[stream.categoryId] ?: "",
                     countryCode  = extractCountryCode(stream.name),
                     epgChannelId = stream.epgChannelId ?: "",
-                    streamUrl    = creds.streamUrl(stream.streamId),
+                    // HLS here; [channels] swaps the extension to the chosen stream format
+                    streamUrl    = creds.streamUrl(stream.streamId, "m3u8"),
                 )
             }
         }
@@ -88,10 +110,37 @@ class ChannelRepository @Inject constructor(
         }
     }
 
+    suspend fun setFavorite(streamIds: Collection<Int>, favorite: Boolean) {
+        if (streamIds.isEmpty()) return
+        if (favorite) favoriteDao.insertAll(streamIds.map { FavoriteEntity(it) })
+        else favoriteDao.deleteAll(streamIds.toList())
+    }
+
+    suspend fun setHidden(streamIds: Collection<Int>, hidden: Boolean) {
+        if (streamIds.isEmpty()) return
+        if (hidden) hiddenChannelDao.insertAll(streamIds.map { HiddenChannelEntity(it) })
+        else hiddenChannelDao.deleteAll(streamIds.toList())
+    }
+
+    suspend fun setCategoryHidden(categoryId: String, hidden: Boolean) {
+        if (hidden) hiddenCategoryDao.insert(HiddenCategoryEntity(categoryId))
+        else hiddenCategoryDao.delete(HiddenCategoryEntity(categoryId))
+    }
+
+    /** Forget the login and the cached channel list. Favorites, recents and hidden lists stay. */
+    suspend fun signOut() {
+        credentialsStore.clear()
+        allChannels.value = emptyList()
+        _categories.value = emptyList()
+    }
+
     suspend fun recordRecent(streamId: Int) {
         recentDao.insert(RecentEntity(streamId, System.currentTimeMillis()))
         recentDao.trimToLimit()
     }
+
+    private fun String.withExtension(extension: String): String =
+        if (endsWith(".$extension")) this else substringBeforeLast('.') + "." + extension
 
     private fun extractCountryCode(name: String): String {
         val match = Regex("\\|([A-Z]{2,3})\\|").find(name)

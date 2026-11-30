@@ -1,6 +1,6 @@
 # IPTV Player — Build Plan
 
-> **Status:** paused after Phase 3 (pending a build + on-device pass) while the Sunset TV launcher is built — see [LAUNCHER.md](LAUNCHER.md). Sunset's Live TV tile opens this app.
+> **Status:** Phases 1–3.5 done and running on device. Built alongside the Sunset TV launcher — see [LAUNCHER.md](LAUNCHER.md). Sunset's Live TV tile opens this app.
 
 Android TV app (Kotlin + Jetpack Compose for TV) targeting Chromecast HD and Onn Google TV boxes. Sideloaded APK, no Play Store. Designed to later embed as one tile inside a custom Android TV launcher.
 
@@ -93,19 +93,27 @@ Android TV app (Kotlin + Jetpack Compose for TV) targeting Chromecast HD and Onn
 - Scroll smoothness with a large provider (10k+ channels) — row list is rebuilt on `Dispatchers.Default` on every EPG update
 - Letter-key search needs a keyboard/voice remote; plain D-pad remotes can't trigger it (on-screen search entry is a candidate for Phase 7)
 
-### 🔲 Phase 4 — Category Filtering + EPG Refresh
-- Category manager in Settings: checklist of all categories, toggle hide/show
-- Changes propagate via `StateFlow` to guide in real time
+### ✅ Phase 3.5 — Retro redesign + controls
+- **Retro-TV look** matching the TV-set icon: walnut cabinet browns, amber LED channel numbers and clock (VT323, SIL OFL — `third_party/VT323-OFL.txt`), CRT-cyan focus glow, scanlined CRT preview
+- **Player hold-OK menu** (also the Menu key): add/remove favorite, captions on/off, hide channel, channel guide, settings. CH+/CH− keys change channels too
+- **Guide select mode**: Select → OK checks channels across tabs and search → Add to favorites / Remove favorites / Hide
+- **Settings hub** (guide header, Menu key, or the player menu):
+  - Account: server/user, change login, refresh channel list, sign out (keeps favorites/recents/hidden)
+  - Playback: stream format HLS ↔ MPEG-TS, open on guide or last channel
+  - Captions: on/off, size, background, with a live preview
+  - Hidden channels (unhide) and Categories (show/hide)
+- Room v2 adds `hidden_channels` with a real migration (favorites and recents survive the upgrade)
+
+### 🔲 Phase 4 — EPG Refresh
+- ~~Category manager in Settings~~ — done in 3.5
 - Background EPG refresh every hour via coroutine loop in `IptvApplication`
 - Full XMLTV pull (`/xmltv.php`) parsed with SAX parser (not DOM — avoids OOM)
 - Short EPG used for OSD banner and guide rows; full XMLTV used for timeline accuracy
 
-### 🔲 Phase 5 — Captions (CEA-608)
-- Force CEA-608 extraction from MPEG-TS streams that don't announce caption tracks
-- `DefaultExtractorsFactory` with `TS_EXTRACTOR_FLAG_DETECT_ACCESS_UNITS`
-- `setSelectUndeterminedTextLanguage(true)` on track selector
-- Remote key (Info / long-press OK) toggles captions on/off
-- Caption font size stored in DataStore preferences
+### 🔲 Phase 5 — Captions (CEA-608): verify on hardware
+- On/off (hold-OK menu), size and background (Settings) are done in 3.5, relying on Media3 exposing undeclared CEA-608 for HLS and TS by default
+- Verify captions actually appear on real channels; if a provider's streams need it, configure the HLS/TS extractor factories explicitly
+- Amlogic firmware may intercept 608 at the HAL level — test early
 
 ### 🔲 Phase 6 — Multi-View
 - 2×1 and 2×2 grid layouts, each cell an independent ExoPlayer instance
@@ -120,7 +128,7 @@ Android TV app (Kotlin + Jetpack Compose for TV) targeting Chromecast HD and Onn
 - Country flag assets bundled locally (no network fetch)
 - Credential encryption (Keystore-wrapped key; `security-crypto` is deprecated — drop that dependency)
 - Login: check `user_info.auth`/`status` and make auth models nullable so bad credentials give a clear error; normalize server URL scheme; URL-encode user/pass in stream URLs
-- HLS → MPEG-TS fallback (`.ts`) when `.m3u8` fails
+- Automatic HLS → MPEG-TS fallback (`.ts`) when `.m3u8` fails (a manual switch is in Settings → Playback)
 - Deep-link entry point: `iptv://play?stream_id=X` intent filter on `MainActivity` so a future launcher can tune directly to a channel (PlayerViewModel must load channels itself when the in-memory cache is empty — same fix covers restore after process death)
 - ProGuard rules, APK size check, sideload smoke test on physical hardware
 

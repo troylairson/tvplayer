@@ -17,10 +17,12 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.iptvplayer.app.ui.screen.guide.GuideScreen
 import com.iptvplayer.app.ui.screen.player.PlayerScreen
+import com.iptvplayer.app.ui.screen.login.LoginScreen
+import com.iptvplayer.app.ui.screen.login.LoginViewModel
 import com.iptvplayer.app.ui.screen.settings.SettingsScreen
-import com.iptvplayer.app.ui.screen.settings.SettingsViewModel
 
 sealed class Screen(val route: String) {
+    object Login    : Screen("login")
     object Settings : Screen("settings")
     object Guide    : Screen("guide")
     object Player   : Screen("player/{streamId}") {
@@ -32,31 +34,42 @@ sealed class Screen(val route: String) {
 fun AppNavGraph() {
     val navController = rememberNavController()
 
-    // SettingsViewModel at graph scope decides start destination
-    val settingsVm: SettingsViewModel = hiltViewModel()
-    val hasCredentials by settingsVm.hasCredentials.collectAsState()
+    // LoginViewModel at graph scope decides start destination
+    val loginVm: LoginViewModel = hiltViewModel()
+    val hasCredentials by loginVm.hasCredentials.collectAsState()
 
-    // Wait for DataStore before building the graph: starting on Settings and switching once
-    // credentials load would rebuild the graph and flash the Settings screen.
+    // Wait for DataStore before building the graph: starting on Login and switching once
+    // credentials load would rebuild the graph and flash the Login screen.
     val credentialsLoaded = hasCredentials ?: run {
         Box(Modifier.fillMaxSize().background(Color.Black))
         return
     }
     // Fixed for the graph's lifetime — saving credentials later must not reset the back stack
     val startDestination = remember {
-        if (credentialsLoaded) Screen.Guide.route else Screen.Settings.route
+        if (credentialsLoaded) Screen.Guide.route else Screen.Login.route
     }
 
     NavHost(navController = navController, startDestination = startDestination) {
 
-        composable(Screen.Settings.route) {
-            SettingsScreen(
+        composable(Screen.Login.route) {
+            LoginScreen(
                 onConnected = {
-                    // Clear everything (Settings may have been opened from the Guide) so Back exits
+                    // Clear everything (Login may have been opened from Settings) so Back exits
                     navController.navigate(Screen.Guide.route) {
                         popUpTo(navController.graph.id) { inclusive = true }
                     }
                 }
+            )
+        }
+
+        composable(Screen.Settings.route) {
+            SettingsScreen(
+                onChangeLogin = { navController.navigate(Screen.Login.route) },
+                onSignedOut = {
+                    navController.navigate(Screen.Login.route) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                    }
+                },
             )
         }
 
@@ -79,6 +92,7 @@ fun AppNavGraph() {
             PlayerScreen(
                 initialStreamId = streamId,
                 onOpenGuide = { navController.popBackStack() },
+                onOpenSettings = { navController.navigate(Screen.Settings.route) },
             )
         }
     }
