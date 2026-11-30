@@ -1,7 +1,9 @@
 name: Screenshots
 
-# Renders the IPTV Player's screens with Paparazzi (no device or emulator needed) and
-# uploads the PNGs as the "screenshots" artifact on the run page.
+# Renders the IPTV Player's screens with Paparazzi (no device or emulator needed), uploads
+# the PNGs as the "screenshots" artifact, and publishes them to the `screenshots` branch
+# (browse at github.com/troylairson/tvplayer/tree/screenshots). That branch only ever holds
+# the latest set; it is rewritten on each run.
 
 on:
   workflow_dispatch:
@@ -20,6 +22,8 @@ concurrency:
 jobs:
   record:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # publish to the screenshots branch
     steps:
       - uses: actions/checkout@v4
 
@@ -37,6 +41,22 @@ jobs:
         with:
           name: screenshots
           path: app/src/test/snapshots/images/*.png
+
+      - name: Publish to the screenshots branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out="$RUNNER_TEMP/shots"
+          mkdir -p "$out"
+          cp app/src/test/snapshots/images/*.png "$out/"
+          cd "$out"
+          printf '# IPTV Player screenshots\n\nRendered by Paparazzi from `%s` (%s).\n' "${GITHUB_SHA:0:7}" "$GITHUB_REF_NAME" > README.md
+          for f in *.png; do printf '\n## %s\n\n![](%s)\n' "$f" "$f" >> README.md; done
+          git init -q -b screenshots
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Screenshots for ${GITHUB_SHA:0:7}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" screenshots
 
       - name: Upload test reports on failure
         if: failure()
